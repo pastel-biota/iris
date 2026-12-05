@@ -53,6 +53,7 @@ pub struct Context {
     pub event_tx: EventSender,
     pub rate_limit: RateLimit,
     pub indexer: IndexerContext,
+    pub whitelist: Arc<WhitelistRegistry>,
 }
 
 #[tokio::main]
@@ -94,6 +95,7 @@ async fn run() -> Result<(), anyhow::Error> {
     )));
 
     let tag_registry = Arc::new(Mutex::new(SqliteTagRepository::new(sqlite.clone())));
+    let whitelist_registry = Arc::new(WhitelistRegistry::new(ingest_scope.clone()));
 
     let indexer = Indexers {
         photo_indexer: PhotoIndexer {
@@ -104,7 +106,7 @@ async fn run() -> Result<(), anyhow::Error> {
             sqlite: tag_registry.clone(),
         },
         whitelist_indexer: WhitelistIndexer {
-            json: Arc::new(WhitelistRegistry::new(ingest_scope.clone())),
+            json: whitelist_registry.clone(),
             sqlite: Arc::new(Mutex::new(SqliteWhitelistRepository::new(sqlite.clone()))),
         },
     };
@@ -121,6 +123,7 @@ async fn run() -> Result<(), anyhow::Error> {
         event_tx,
         rate_limit: RateLimit::default(),
         indexer: IndexerContext::new(&ingest_scope, sqlite.clone(), indexer),
+        whitelist: whitelist_registry.clone(),
     });
 
     match command {

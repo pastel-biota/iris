@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fmt::{self, Display},
     ops::Deref,
     str::FromStr,
@@ -47,12 +48,14 @@ impl FromStr for EntityName {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Whitelist {
-    Select { pics: Vec<Identifier> },
+    Select { pics: HashSet<Identifier> },
 }
 
 impl Whitelist {
     pub fn new_selective() -> Self {
-        Self::Select { pics: Vec::new() }
+        Self::Select {
+            pics: HashSet::new(),
+        }
     }
 }
 

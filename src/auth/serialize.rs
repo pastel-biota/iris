@@ -31,6 +31,7 @@ pub fn serialize_new_entity(
             name: name.clone(),
             password,
             has_full_image_access: false,
+            administrator: false,
         })
     };
 

@@ -26,6 +26,13 @@ impl Entity {
         }
     }
 
+    pub fn admin(&self) -> bool {
+        match self {
+            Entity::User(entity) => entity.administrator,
+            Entity::Federation(_) => false,
+        }
+    }
+
     pub fn has_full_image_access(&self) -> bool {
         match self {
             Entity::User(entity) => entity.has_full_image_access,
@@ -40,6 +47,8 @@ pub struct UserEntity {
     pub password: HashedPassword,
     #[serde(default)]
     pub has_full_image_access: bool,
+    #[serde(default)]
+    pub administrator: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -59,6 +68,7 @@ pub fn serialize_new_user(name: EntityName, password: HashedPassword) -> anyhow:
             name,
             password,
             has_full_image_access: false,
+            administrator: false,
         }),
     );
 
