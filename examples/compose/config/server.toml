@@ -1,0 +1,44 @@
+# Iris server configuration for the docker compose example.
+# Values here are examples for a local setup; adjust them for your own instance.
+
+# Domain used for the session cookie set by Iris.
+host = "localhost"
+
+# Rate limits for login attempts and requests per client IP.
+# Off here because this example only listens on 127.0.0.1: every request comes from your own
+# machine, and the limits would only slow down bulk uploads. Set it to true (or remove the line)
+# before exposing Iris to a network.
+rate_limit = false
+
+[ingest]
+# Storage root inside the container (backed by the `iris-storage` volume).
+dir = "/app/iris-storage"
+# Must match IRIS_PORT in compose.yaml (default 8080).
+listen = "0.0.0.0:8080"
+# Origins allowed to call Iris from the browser. Must match Iridescence's URL (IRIDESCENCE_PORT, default 3000).
+cors_origin = ["http://localhost:3000"]
+
+[image.sizes.icon]
+width = 64
+height = 64
+format = "webp"
+
+[image.sizes.thumbnail]
+width = 320
+height = 320
+format = "webp"
+
+[image.sizes.main]
+width = 2560
+height = 1440
+format = "webp"
+
+# Post-processing of the metadata parsed from uploaded photos.
+# Both sections are required, even when empty.
+[processors.hide_params]
+# Camera models whose shooting parameters should be hidden, e.g. ["Pixel 9a"]
+hiding_machine = []
+
+[processors.hide_locations]
+# GPS positions are removed from photos taken near these points, e.g. [[35.6812, 139.7671]]
+latlngs = []

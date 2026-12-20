@@ -1,0 +1,85 @@
+# Iris (REST API) + Iridescence (web UI) on a single machine, reachable at http://localhost.
+#
+# Both images are built from pinned Git tags, so this directory is all you need.
+# See README.md for the step-by-step guide.
+
+name: iris-example
+
+services:
+  iris:
+    build:
+      # Iris v4.2.0, built from source. The upstream Dockerfile expects a prebuilt binary,
+      # so the build recipe is inlined here.
+      context: https://github.com/pastel-biota/iris.git#v4.2.0
+      dockerfile_inline: |
+        FROM rust:1-bookworm AS builder
+        WORKDIR /src
+        COPY . .
+        RUN cargo build --release --locked
+
+        FROM debian:bookworm-slim
+        RUN apt-get update \
+            && apt-get install --yes --no-install-recommends ca-certificates \
+            && rm -rf /var/lib/apt/lists/* \
+            && groupadd --gid 10001 runner \
+            && useradd --uid 10001 --gid runner --create-home runner \
+            && mkdir -p /app/iris-storage \
+            && chown runner:runner /app/iris-storage
+        WORKDIR /app
+        COPY --from=builder /src/target/release/iris /app/iris
+        USER runner
+        CMD ["/app/iris"]
+    image: iris-example/iris:v4.2.0
+    command: ["/app/iris", "server", "-c", "/app/config/server.toml", "-c", "/app/config/auth.toml"]
+    environment:
+      RUST_LOG: iris=info
+    volumes:
+      - ./config/server.toml:/app/config/server.toml:ro
+      - ./config/auth.toml:/app/config/auth.toml
+      - iris-storage:/app/iris-storage
+    ports:
+      # Iridescence shares this container's network (see below), so its port is published here too.
+      # The left and right side of each mapping must stay equal: the same URL
+      # (http://localhost:<port>) is used both by the browser and from inside the containers.
+      - "127.0.0.1:${IRIS_PORT:-8080}:${IRIS_PORT:-8080}"
+      - "127.0.0.1:${IRIDESCENCE_PORT:-3000}:${IRIDESCENCE_PORT:-3000}"
+    restart: unless-stopped
+
+  iridescence:
+    build:
+      context: https://github.com/pastel-biota/iridescence.git#v4.1.1
+      args:
+        # Embedded into the bundle at build time. Rebuild (`docker compose build iridescence`)
+        # after changing the ports.
+        VITE_IRIS_BASE_URL: http://localhost:${IRIS_PORT:-8080}
+        VITE_IRIDESCENCE_BASE_URL: http://localhost:${IRIDESCENCE_PORT:-3000}
+    image: iris-example/iridescence:v4.1.1
+    # Share the network namespace with Iris: Iridescence's server side (login, page loaders)
+    # calls VITE_IRIS_BASE_URL too, and "localhost" must reach Iris from inside this container.
+    network_mode: service:iris
+    environment:
+      PORT: ${IRIDESCENCE_PORT:-3000}
+      COOKIE_DOMAIN: localhost
+    depends_on:
+      - iris
+    restart: unless-stopped
+
+  # One-off Iris CLI (e.g. creating users): `docker compose run --rm iris-cli user ...`.
+  # Only started explicitly (profile "cli").
+  iris-cli:
+    image: iris-example/iris:v4.2.0 # built by the `iris` service
+    profiles: ["cli"]
+    entrypoint: ["/app/iris"]
+    # root, so that it can append to config/auth.toml, which you own on the host.
+    user: root
+    volumes:
+      - ./config/server.toml:/app/config/server.toml:ro
+      - ./config/auth.toml:/app/config/auth.toml
+    # The CLI also opens the storage directory and its SQLite index. Give it a throwaway one:
+    # running it as root on the real `iris-storage` volume would leave files the server cannot write.
+    tmpfs:
+      - /app/iris-storage
+    network_mode: none
+
+volumes:
+  iris-storage:
