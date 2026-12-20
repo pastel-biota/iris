@@ -1,0 +1,38 @@
+# Optional: expose Iris and Iridescence through your Ingress controller.
+# Not included in kustomization.yaml; adjust and apply it yourself:
+#   kubectl -n iris apply -f ingress.yaml
+#
+# Replace the hosts, the class and the TLS settings with your own.
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: iris
+  # annotations:
+  #   cert-manager.io/cluster-issuer: <your issuer>
+spec:
+  # ingressClassName: traefik   # k3s default; set it for other controllers
+  # tls:
+  #   - hosts: [photos.example.com, api.photos.example.com]
+  #     secretName: iris-tls
+  rules:
+    - host: api.photos.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: iris
+                port:
+                  name: http
+    - host: photos.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: iridescence
+                port:
+                  name: http
