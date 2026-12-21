@@ -4,3 +4,7 @@
 !/data/_def/
 /data/_def/*
 !/data/_def/tags.json
+
+# The example config holds no secrets; the root .gitignore excludes iris*.toml
+# to keep real instance configs out.
+!/config/iris.toml
