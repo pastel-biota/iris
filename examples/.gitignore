@@ -1,0 +1,6 @@
+# Created when the example is run: user hashes and photo storage.
+/config/iris.secret.toml
+/data/*
+!/data/_def/
+/data/_def/*
+!/data/_def/tags.json
