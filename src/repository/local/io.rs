@@ -119,6 +119,26 @@ impl PhotoStorageDirectory {
             .context("Could not read the file's metadata")
     }
 
+    /// Opens a file registered in the photo's `files` (the original image, RAW, ...) as a stream.
+    /// The caller must make sure that `file_name` is one of the registered names.
+    pub async fn load_related_file(
+        &self,
+        photo_id: &LocalIdentifier,
+        file_name: &str,
+    ) -> anyhow::Result<LengthedStream> {
+        let paths = PathsForPhoto::from_id(&self.base_dir, photo_id);
+
+        let file = paths
+            .for_related_file(file_name)
+            .open_file()
+            .await
+            .context("Failed to open the related file")?;
+
+        LengthedStream::from_file(file)
+            .await
+            .context("Could not read the file's metadata")
+    }
+
     pub async fn load_original_image(&self, photo_id: &LocalIdentifier) -> anyhow::Result<Vec<u8>> {
         let meta = self.load_photo_meta(photo_id)?;
         let paths = PathsForPhoto::from_id(&self.base_dir, photo_id);

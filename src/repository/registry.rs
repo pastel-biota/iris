@@ -141,6 +141,27 @@ impl PhotoStorageRegistry {
         }
     }
 
+    /// Loads a file registered in the photo's `files` (the original image, RAW, ...).
+    /// Returns `None` when no file with the name is registered for the photo.
+    pub async fn load_related_file(
+        &self,
+        photo: &PhotoMeta,
+        file_name: &str,
+    ) -> anyhow::Result<Option<LengthedStream>> {
+        if !photo.files.contains_key(file_name) {
+            return Ok(None);
+        }
+
+        let Some(local_id) = photo.origin.local_id() else {
+            anyhow::bail!("You cannot retrieve the related file of non-local (federated) photo");
+        };
+
+        self.dir
+            .load_related_file(local_id, file_name)
+            .await
+            .map(Some)
+    }
+
     pub async fn load_original_image(&self, photo_id: &Identifier) -> anyhow::Result<Vec<u8>> {
         let photo = self
             .load_photo(photo_id)
