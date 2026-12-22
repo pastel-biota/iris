@@ -1,0 +1,10 @@
+# Copy this file to `auth.toml`, then add your user with the Iris CLI (see README.md).
+# `auth.toml` holds password hashes: keep it out of version control.
+#
+# The CLI appends a section like the one below. Set both flags to `true` for your own account:
+#
+# [auth.entities.<name>.user]
+# name = "<name>"
+# password = "<bcrypt hash written by the CLI>"
+# has_full_image_access = true   # can see non-public photos
+# administrator = true           # can use administrative endpoints
