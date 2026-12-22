@@ -13,6 +13,9 @@ use crate::{
 pub struct AppendFileUsecaseParam<'s> {
     pub file: StreamPayloadHandle<'s>,
     pub file_name: Option<String>,
+    /// SHA256 of the original image of the photo to append a RAW file to. When not given, the photo
+    /// is guessed from the file name.
+    pub original_sha256: Option<String>,
 }
 
 struct FileName<'s>(&'s str, &'s str, &'s str);
@@ -71,6 +74,10 @@ pub async fn append_file<'s>(
     };
 
     match role {
+        // The hash of an original image tells the photo by itself.
+        PhotoRelatedFileRole::Original if param.original_sha256.is_some() => {
+            Err(AppendFileUsecaseError::UnknownExtension)
+        }
         PhotoRelatedFileRole::Original => {
             map_filename_with_original(session, ctx, param, file).await
         }
@@ -153,11 +160,21 @@ async fn update_related_raw_file<'s>(
 ) -> AppendFileUsecaseResult {
     let photo = {
         let registry = ctx.registry.read().await;
-        registry
-            .get_image_from_stem(session.photo_visibility(), file_name.stem())
-            .await
+        let photo = match &param.original_sha256 {
+            Some(hash) => {
+                registry
+                    .get_image_with_hash(session.photo_visibility(), hash)
+                    .await
+            }
+            None => {
+                registry
+                    .get_image_from_stem(session.photo_visibility(), file_name.stem())
+                    .await
+            }
+        };
+        photo
             .map_err(|e| {
-                tracing::error!(error = ?e, "Failed to retrieve photo by stem");
+                tracing::error!(error = ?e, "Failed to retrieve photo by hash or stem");
                 AppendFileUsecaseError::InternalError(
                     "The matching photo could not be retrieved with internal error".into(),
                 )
