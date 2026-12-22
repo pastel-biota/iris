@@ -110,6 +110,14 @@ pub const CONTROLLED_FIELDS: &[ControlledField] = &[
         "/original_sha256",
         "This field contains SHA256 hash of the uploaded photo's image, which is immutable",
     ),
+    ControlledField::new(
+        "/files",
+        "This field points at the photo's files on the disk, which only Iris may register",
+    ),
+    ControlledField::new(
+        "/file_name_hint",
+        "This field records the uploaded file's name, which only Iris may set",
+    ),
 ];
 
 impl PhotoMeta {

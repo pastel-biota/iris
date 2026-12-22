@@ -12,6 +12,11 @@ host = "localhost"
 # private one (e.g. behind a VPN) if bulk uploads trip it.
 # rate_limit = false
 
+# Take the client's IP address (used by the rate limits) from the CF-Connecting-IP
+# header. Only for an instance that is reachable solely through Cloudflare (e.g. a
+# Cloudflare Tunnel): anyone can send that header to an instance they reach directly.
+# trust_cf_connecting_ip = true
+
 [ingest]
 # Storage root: photos, their *-meta.json, _def/ (tags, whitelist) and the SQLite index.
 dir = "/data"

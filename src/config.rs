@@ -93,6 +93,15 @@ pub struct BaseConfig {
     /// Intended for a private, trusted-network instance (e.g. behind Tailscale) where
     /// bulk uploads would otherwise trip the limits meant for a publicly exposed instance.
     pub rate_limit: Option<bool>,
+
+    /// Takes the client's IP address from the `CF-Connecting-IP` header when set to `true`.
+    ///
+    /// Only turn this on when every request reaches Iris through Cloudflare (e.g. a Cloudflare
+    /// Tunnel), which overwrites the header. Anyone can send the header themselves, so on an
+    /// instance that is reachable directly it would let a client pick its own IP address and
+    /// slip past the rate limits. Off by default: the TCP peer address is used.
+    #[serde(default)]
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Debug)]

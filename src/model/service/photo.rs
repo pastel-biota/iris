@@ -59,7 +59,8 @@ mod tests {
     use crate::{
         assert_let,
         model::{
-            ImageMeta, LocalIdentifier, PhotoMeta, PhotoOrigin,
+            ImageMeta, LocalIdentifier, PhotoMeta, PhotoOrigin, PhotoRelatedFile,
+            PhotoRelatedFileRole,
             service::photo::{ChangeValidationError, Rejections, try_apply_update},
         },
     };
@@ -81,7 +82,7 @@ mod tests {
     pub fn the_same_object_is_accepted() {
         let original = photo_meta();
 
-        std::assert_matches!(try_apply_update(&original, original), Ok(_));
+        std::assert_matches!(try_apply_update(&original.clone(), original), Ok(_));
     }
 
     #[test]
@@ -115,7 +116,8 @@ mod tests {
         changing_paths.push("/origin");
         changed.origin = PhotoOrigin::Local(LocalIdentifier("202501-01K".parse().unwrap()));
 
-        changing_paths.push("/original");
+        // `/original` is not in the list: `try_apply_update` restores it from the original
+        // (the API scheme omits it), so a change to it is dropped rather than rejected.
         changed.original = Some(image_meta());
 
         changing_paths.push("/images");
@@ -123,6 +125,18 @@ mod tests {
 
         changing_paths.push("/original_sha256");
         changed.original_sha256 = "foobar".to_string();
+
+        changing_paths.push("/files");
+        changed.files.insert(
+            "x".to_string(),
+            PhotoRelatedFile {
+                file_name: "/data/db.sqlite".to_string(),
+                role: HashSet::from([PhotoRelatedFileRole::Original]),
+            },
+        );
+
+        changing_paths.push("/file_name_hint");
+        changed.file_name_hint = Some("other.jpg".to_string());
 
         let validation = try_apply_update(&original, changed);
 

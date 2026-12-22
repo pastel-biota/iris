@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use crate::{
     auth::{config::AuthConfig, session::SessionsStore},
@@ -14,6 +14,18 @@ pub struct AuthContext {
 pub struct RuntimeState {
     pub sessions: Mutex<SessionsStore>,
     pub whitelist: WhitelistRepository,
+}
+
+impl RuntimeState {
+    /// Locks the session store.
+    ///
+    /// Recovers from a poisoned lock instead of panicking: a panic while one request held
+    /// the lock must not lock everyone out of logging in until Iris is restarted.
+    pub fn sessions(&self) -> MutexGuard<'_, SessionsStore> {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 impl AuthContext {

@@ -45,6 +45,18 @@ impl ScopedPath {
     }
 
     pub fn join(&self, component: impl AsRef<Path>) -> ScopedPath {
+        let component = component.as_ref();
+
+        // `PathBuf::join` replaces the whole path with an absolute one, which would let a
+        // joined value escape the directory it was meant to be under (while still passing
+        // the scope check below if it points elsewhere inside the scope).
+        if component.has_root() {
+            panic!(
+                "Tried to join an absolute path onto a scoped path: {}",
+                component.display()
+            );
+        }
+
         self.with_new_path(self.path.join(component))
     }
 

@@ -129,7 +129,7 @@ impl PhotoStorageDirectory {
         let paths = PathsForPhoto::from_id(&self.base_dir, photo_id);
 
         let file = paths
-            .for_related_file(file_name)
+            .for_related_file(file_name)?
             .open_file()
             .await
             .context("Failed to open the related file")?;
@@ -153,7 +153,7 @@ impl PhotoStorageDirectory {
         };
 
         let mut image_file = paths
-            .for_related_file(&original_file.file_name)
+            .for_related_file(&original_file.file_name)?
             .open_file()
             .await
             .context("Failed to open image file")?;
@@ -270,7 +270,7 @@ impl PhotoStorageDirectory {
         let mut meta = self.load_photo_meta(id)?;
 
         let paths = PathsForPhoto::from_id(&self.base_dir, id);
-        let path = paths.for_related_file(&file.file_name);
+        let path = paths.for_related_file(&file.file_name)?;
 
         let Some(local_id) = meta.origin.local_id().cloned() else {
             anyhow::bail!("You cannot update the original image of non-local (federated) photo");
@@ -327,7 +327,7 @@ impl PhotoStorageDirectory {
 
         let paths = PathsForPhoto::from_id(&self.base_dir, id);
         let legacy_path = paths.for_legacy_original_image(extension);
-        let new_path = paths.for_related_file(new_file_name);
+        let new_path = paths.for_related_file(new_file_name)?;
 
         new_path.parent().unwrap().create_dir_all()?;
         legacy_path
@@ -416,13 +416,31 @@ impl PathsForPhoto {
         self.base_dir.join(format!("{}.{}", self.id, ext))
     }
 
-    pub fn for_related_file(&self, file_name: &str) -> ScopedPath {
-        self.iris_root
+    /// The path of a file in the photo's `files`.
+    ///
+    /// `file_name` must be a plain file name: it comes from the user (an uploaded file's name,
+    /// a URL segment, the metadata), and anything that is not a single path component
+    /// (`a/b`, `..`, an absolute path) could point outside the photo's directory.
+    pub fn for_related_file(&self, file_name: &str) -> anyhow::Result<ScopedPath> {
+        validate_related_file_name(file_name)?;
+
+        Ok(self
+            .iris_root
             .join("related_files")
             .join(format!("{:04}", self.id.year))
             .join(format!("{:02}", self.id.month))
             .join(self.id.to_string())
-            .join(file_name)
+            .join(file_name))
+    }
+}
+
+#[allow(clippy::disallowed_types)]
+fn validate_related_file_name(file_name: &str) -> anyhow::Result<()> {
+    let mut components = Path::new(file_name).components();
+
+    match (components.next(), components.next()) {
+        (Some(std::path::Component::Normal(name)), None) if name == file_name => Ok(()),
+        _ => anyhow::bail!("Invalid file name for a related file: {file_name:?}"),
     }
 }
 
@@ -455,4 +473,33 @@ fn is_path_for_photo_with_id(path: &Path) -> Option<Identifier> {
     };
 
     id.parse().ok()
+}
+
+#[cfg(test)]
+mod related_file_name_tests {
+    use super::validate_related_file_name;
+
+    #[test]
+    fn plain_file_names_are_accepted() {
+        for name in ["DSCF0001.RAF", "IMG 0001.jpg", "a..b.jpg", "写真.jpg"] {
+            assert!(validate_related_file_name(name).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn names_that_are_not_a_single_component_are_rejected() {
+        for name in [
+            "",
+            ".",
+            "..",
+            "a/b.jpg",
+            "../a.jpg",
+            "/data/db.sqlite",
+            "/data/related_files/2026/01/x/a.jpg",
+            "a/",
+            "./a.jpg",
+        ] {
+            assert!(validate_related_file_name(name).is_err(), "{name}");
+        }
+    }
 }
