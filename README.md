@@ -49,3 +49,7 @@ The JSON file is still canonical data, and SQLite index content is updated once 
 
 [^need-to-restart-iris]: Actually the Iris needs to be restarted to reflect the JSON file change. The file watcher will be added later
 
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

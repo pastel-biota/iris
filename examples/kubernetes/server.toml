@@ -1,0 +1,40 @@
+# Iris server configuration, mounted from the `iris-config` ConfigMap.
+# Passwords do NOT go here: users live in auth.toml, mounted from the `iris-auth` Secret.
+
+# Domain for the session cookie set by Iris. Use the parent domain shared with Iridescence.
+host = "photos.example.com"
+
+# Rate limits for login attempts and requests per client IP. Keep it on for an exposed
+# instance; see "Before exposing Iris" in README.md for how it behaves behind a proxy.
+rate_limit = true
+
+[ingest]
+dir = "/app/iris-storage"
+# Must match containerPort in iris.yaml.
+listen = "0.0.0.0:8080"
+# Iridescence's public URL (and any other web client allowed to call Iris).
+cors_origin = ["https://photos.example.com"]
+
+[image.sizes.icon]
+width = 64
+height = 64
+format = "webp"
+
+[image.sizes.thumbnail]
+width = 320
+height = 320
+format = "webp"
+
+[image.sizes.main]
+width = 2560
+height = 1440
+format = "webp"
+
+# Both sections are required, even when empty.
+[processors.hide_params]
+# Camera models whose shooting parameters should be hidden, e.g. ["Pixel 9a"]
+hiding_machine = []
+
+[processors.hide_locations]
+# GPS positions are removed from photos taken near these points, e.g. [[35.6812, 139.7671]]
+latlngs = []

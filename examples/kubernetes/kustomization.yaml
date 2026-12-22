@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: iris
+
+resources:
+  - iris.yaml
+  - iridescence.yaml
+  # - ingress.yaml   # optional, edit it first
+
+configMapGenerator:
+  - name: iris-config
+    files:
+      - server.toml
+
+images:
+  # Your own Iridescence build (see README.md).
+  - name: iridescence
+    newName: registry.example.com/you/iridescence
+    newTag: v4.1.1
