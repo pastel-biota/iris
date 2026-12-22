@@ -1,0 +1,28 @@
+# Iris + Iris Gardener. See README.md for the first-time setup.
+
+services:
+  iris:
+    # The released image. `docker compose build iris` builds this checkout instead
+    # (from ../Dockerfile) under the same name.
+    image: ghcr.io/pastel-biota/iris:${IRIS_VERSION:-latest}
+    build: ..
+    # Set explicitly so that both the released image and ../Dockerfile start the same way.
+    entrypoint: ["/app/iris", "-c", "/config/iris.toml"]
+    command: ["server"]
+    # Run as the owner of ./config and ./data so that Iris can write to them.
+    user: "${IRIS_UID:-1000}:${IRIS_GID:-1000}"
+    environment:
+      RUST_LOG: ${RUST_LOG:-iris=info}
+    volumes:
+      - ./config:/config
+      - ./data:/data
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  gardener:
+    image: iris-gardener
+    build: ${GARDENER_CONTEXT:-https://github.com/pastel-biota/iris-gardener.git}
+    ports:
+      - "5174:8080"
+    restart: unless-stopped

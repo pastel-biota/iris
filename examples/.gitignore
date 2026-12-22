@@ -1,0 +1,11 @@
+# Created when the example is run: user hashes and photo storage.
+/config/iris.secret.toml
+/data/*
+!/data/_def/
+/data/_def/*
+!/data/_def/tags.json
+!/data/_def/README.md
+
+# The example config holds no secrets; the root .gitignore excludes iris*.toml
+# to keep real instance configs out.
+!/config/iris.toml

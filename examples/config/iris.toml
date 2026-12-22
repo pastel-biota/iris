@@ -1,0 +1,50 @@
+# Iris configuration for the compose setup in this directory.
+# Paths are as seen from inside the container: ./config is /config, ./data is /data.
+
+# Further files merged into this one, relative to this file.
+# The secret file holds the users and their password hashes (see README.md).
+import = ["./iris.secret.toml"]
+
+# Domain of the session cookie. Use the host name clients reach Iris by.
+host = "localhost"
+
+# Rate limiting is meant for a publicly exposed instance. Set to false on a
+# private one (e.g. behind a VPN) if bulk uploads trip it.
+# rate_limit = false
+
+[ingest]
+# Storage root: photos, their *-meta.json, _def/ (tags, whitelist) and the SQLite index.
+dir = "/data"
+listen = "0.0.0.0:8080"
+# Browser origins allowed to call the API: Iris Gardener from compose.yml,
+# plus your public site if you run one (e.g. Iridescence).
+cors_origin = [
+  "http://localhost:5174",
+]
+
+# Post-processing of the EXIF metadata on upload. This section is required,
+# even when it hides nothing.
+[processors.hide_params]
+# Camera models whose shooting parameters are dropped.
+hiding_machine = []
+
+# [processors.hide_locations]
+# # GPS positions (lat, lng) to strip from photos taken nearby (within ~3 km).
+# latlngs = [[35.6812, 139.7671]]
+
+# Resized variants generated in the background for every photo.
+# Clients (Iridescence, Iris Gardener) expect `icon` and `thumbnail`.
+[image.sizes.icon]
+width = 64
+height = 64
+format = "webp"
+
+[image.sizes.thumbnail]
+width = 320
+height = 320
+format = "webp"
+
+[image.sizes.main]
+width = 2560
+height = 1440
+format = "webp"

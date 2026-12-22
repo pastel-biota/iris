@@ -1,0 +1,25 @@
+{
+  "_v": "v1",
+  "groups": {
+    "rating": {
+      "display": "評価",
+      "tags": {
+        "5": { "display": "★★★★★" },
+        "4": { "display": "★★★★☆" },
+        "3": { "display": "★★★☆☆" },
+        "2": { "display": "★★☆☆☆" },
+        "1": { "display": "★☆☆☆☆" }
+      }
+    },
+    "subject": {
+      "display": "被写体",
+      "tags": {
+        "landscape": { "display": "風景" },
+        "plants": { "display": "植物" },
+        "animal": { "display": "動物" },
+        "person": { "display": "人物" },
+        "building": { "display": "建物" }
+      }
+    }
+  }
+}

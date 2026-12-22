@@ -1,10 +1,9 @@
-.claude
-.git
-.serena
-node_modules
-target
-package.json
-pnpm-lock.yaml
-iris.toml
-Dockerfile
-.dockerignore
+# Allowlist: only what `cargo build` needs goes into the build context.
+# Everything else (photo storage under _ignored/, configs, secrets, target/) stays out.
+*
+!Cargo.toml
+!Cargo.lock
+!clippy.toml
+!diesel.toml
+!src/
+!migrations/
