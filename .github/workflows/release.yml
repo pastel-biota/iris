@@ -18,6 +18,9 @@ jobs:
       - name: Cache Rust build artifact
         uses: Swatinem/rust-cache@v2
 
+      - name: Run tests
+        run: cargo test --locked
+
       - name: Build Rust project
         run: cargo build --release
 

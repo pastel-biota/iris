@@ -9,7 +9,7 @@ My self-hosted photo management infrastructure!
 
 - 💽 Is a headless HTTP REST API service without any frontend application.
 - 📝 Easy to control / export - Filesystem + JSON file based state management (with managed SQLite index for faster querying)
-- 🔐 Reading is public, but writing requires the auth
+- 🔐 Every request requires a session: each user sees only the photos whitelisted for them (see [Security notes](#security-notes))
 - ↔️ Resizes into preconfigured various resolutions.
   - 📨 It's queued with resource gatekeeping! The resource won't suffer if many photos were uploaded at once
 - 🔍 Parses the EXIF metadata and a HEX color close to the photo. Easy to provide rich experience with the photo
@@ -49,3 +49,33 @@ The JSON file is still canonical data, and SQLite index content is updated once 
 
 [^need-to-restart-iris]: Actually the Iris needs to be restarted to reflect the JSON file change. The file watcher will be added later
 
+## Security notes
+
+Iris is built for one person (or a few trusted people) managing their own photos. Read this before exposing it beyond your own machine.
+
+### Who can see and do what
+
+- **Without a session**, nothing is readable. The exception is `unrestricted_instance = true`, which turns off authentication altogether: **every photo, and its metadata, becomes readable by anyone who can reach Iris.**
+- **A user** sees the photos whitelisted for them. With `has_full_image_access = true`, they see every photo.
+- **Any logged-in user can write**: upload photos, and edit the metadata (tags, ...) of, or reprocess, the photos they can see. There is no read-only user yet, so only create accounts for people you trust with your library.
+- **An administrator** (`administrator = true`) can also edit the whitelists and download the original / RAW files.
+
+### Location data
+
+GPS coordinates read from EXIF are kept in the metadata and returned to everyone who can see the photo. Only the positions listed in `[processors.hide_locations]` (e.g. your home) are stripped, and only from photos taken within ~3 km of them. The resized images themselves carry no EXIF.
+
+If you share photos with others, list the places you do not want to reveal before uploading.
+
+### Running Iris on a network
+
+- Serve Iris over **HTTPS**, behind a reverse proxy that terminates TLS. Passwords and session tokens travel in every request.
+- The rate limits key on the client's IP address, which is the TCP peer by default. Behind a reverse proxy every client shares the proxy's address, so either keep the limits on with that in mind or turn them off (`rate_limit = false`) on a private instance.
+- Behind **Cloudflare** (e.g. a Cloudflare Tunnel) only, set `trust_cf_connecting_ip = true` to use the `CF-Connecting-IP` header. Do not set it when Iris can be reached directly: anyone could then pick their own IP address and slip past the rate limits.
+- Only list the origins you use in `ingest.cors_origin`.
+
+### Known limitations
+
+- There is no logout endpoint: a session stays valid for 7 days, or until Iris restarts.
+- There is no upper bound on the pixel size of an uploaded image (the upload itself is capped at 100 MB). A logged-in user can make Iris use a lot of memory.
+- Generated images are served with `Cache-Control: public`. Do not put a shared cache (CDN, caching proxy) in front of Iris.
+- Deleting a photo through the API is not implemented yet.
