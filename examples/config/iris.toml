@@ -2,7 +2,7 @@
 # Paths are as seen from inside the container: ./config is /config, ./data is /data.
 
 # Further files merged into this one, relative to this file.
-# The secret file holds the users and their password hashes (see README.md).
+# The secret file holds the users and their password hashes (see README.en.md).
 import = ["./iris.secret.toml"]
 
 # Domain of the session cookie. Use the host name clients reach Iris by.

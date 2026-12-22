@@ -1,5 +1,7 @@
 # Iris を Docker Compose で動かす
 
+[English](README.en.md) | 日本語
+
 Iris と管理コンソールの [Iris Gardener](https://github.com/pastel-biota/iris-gardener) を一緒に起動するための構成例です。
 
 ```
@@ -10,6 +12,7 @@ examples/
     iris.secret.toml.example   # ユーザー定義 (パスワードハッシュ) のひな形
   data/                        # 写真の保存先 (コンテナ内では /data)
     _def/tags.json             # タグの定義
+    _def/README.md             # _def/ の JSON の説明
 ```
 
 このディレクトリをリポジトリの外にコピーして使うのがおすすめです。ユーザーのハッシュや写真がリポジトリ内に溜まらずに済みます。
@@ -85,6 +88,8 @@ echo "IRIS_GID=$(id -g)" >> .env
 ```
 
 グループやタグには `annotations` で任意の値を持たせられます。クライアントが表示の制御に使うためのもので、Iris 自身は解釈しません。
+
+保存すると、Iris を再起動しなくても数秒で反映されます。詳しくは [`data/_def/README.md`](data/_def/README.md) を見てください。
 
 ## データについて
 

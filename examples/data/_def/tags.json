@@ -2,7 +2,7 @@
   "_v": "v1",
   "groups": {
     "rating": {
-      "display": "Rating",
+      "display": "評価",
       "tags": {
         "5": { "display": "★★★★★" },
         "4": { "display": "★★★★☆" },
@@ -12,13 +12,13 @@
       }
     },
     "subject": {
-      "display": "Subject",
+      "display": "被写体",
       "tags": {
-        "landscape": { "display": "Landscape" },
-        "plants": { "display": "Plants" },
-        "animal": { "display": "Animal" },
-        "person": { "display": "Person" },
-        "building": { "display": "Building" }
+        "landscape": { "display": "風景" },
+        "plants": { "display": "植物" },
+        "animal": { "display": "動物" },
+        "person": { "display": "人物" },
+        "building": { "display": "建物" }
       }
     }
   }
