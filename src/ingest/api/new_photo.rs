@@ -137,26 +137,35 @@ pub async fn new_photo(
         properties,
     };
 
-    let new_photo = {
-        let mut registry = ctx.registry.write().await;
-        let new_photo = registry
-            .new_photo(new_photo)
-            .await
-            .map_err(ApiError::internal_during("registering the photo"))?;
-        registry
-            .upload_original_image(&photo_id, &file_name, bytes.as_ref())
-            .await
-            .map_err(ApiError::internal_during("uploading the original image"))?;
+    // The handler is dropped when the client disconnects. Stopping halfway would leave a photo
+    // without its original image, which can't be uploaded again either (the hash conflicts), so
+    // see the registration through on its own task.
+    let ctx = ctx.clone();
+    let image = bytes.clone();
+    let new_photo = tokio::spawn(async move {
+        let new_photo = {
+            let mut registry = ctx.registry.write().await;
+            let new_photo = registry
+                .new_photo(new_photo)
+                .await
+                .map_err(ApiError::internal_during("registering the photo"))?;
+            registry
+                .upload_original_image(&photo_id, &file_name, image.as_ref())
+                .await
+                .map_err(ApiError::internal_during("uploading the original image"))?;
 
-        new_photo
-    };
+            new_photo
+        };
 
-    ctx.event_tx
-        .send(Event::PhotoRegistered {
-            photo_id: photo_id.clone(),
-        })
-        .await
-        .map_err(ApiError::internal_during("queueing the registration event"))?;
+        ctx.event_tx
+            .send(Event::PhotoRegistered { photo_id })
+            .await
+            .map_err(ApiError::internal_during("queueing the registration event"))?;
+
+        Ok::<_, ApiError>(new_photo)
+    })
+    .await
+    .map_err(ApiError::internal_during("registering the photo"))??;
 
     let response = NewPhotoResponse {
         photo: new_photo.into(),
