@@ -32,5 +32,6 @@ pub fn photo_route(_ctx: Arc<Context>) -> OpenApiRouter<Arc<Context>> {
         .routes(routes!(reprocess::reprocess))
         .routes(routes!(sync::sync))
         .routes(routes!(append_file::append_file))
+        .routes(routes!(append_file::append_raw_file_by_hash))
         .layer(axum::extract::DefaultBodyLimit::max(new_photo::MAX_BODY))
 }

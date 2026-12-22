@@ -2,16 +2,16 @@ use std::sync::Arc;
 
 use axum::{
     Json,
-    extract::{Multipart, State},
+    extract::{Multipart, Path, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
 use http::request::Parts;
 
 use crate::{
     Context,
     api::error::ApiError,
-    auth::extractor::ValidUserSession,
+    auth::{extractor::ValidUserSession, session::ValidSession},
     infra::api::types::{ClientError, FileForm, SuccessfulResponse, client_error, success},
     ingest::{
         self,
@@ -55,8 +55,51 @@ pub async fn append_file(
     State(ctx): State<Arc<Context>>,
     ValidUserSession(session): ValidUserSession,
     parts: Parts,
-    mut multipart: Multipart,
+    multipart: Multipart,
 ) -> Result<impl IntoResponse, ApiError> {
+    receive_and_append(&session, ctx, parts, multipart, None).await
+}
+
+/// Add a RAW file to the photo with the original image
+///
+/// Same as `PUT /photos/file`, but the photo is specified by the SHA256 hash of its original image
+/// instead of being guessed from the file name. Use this if possible: cameras reuse file names once
+/// their counter wraps around. Only RAW files are accepted.
+///
+/// You need to be logged in to use this endpoint.
+#[utoipa::path(
+    put,
+    path = "/by-hash/{original_sha256}/file",
+    params(("original_sha256" = String, Path, description = "SHA256 of the original image, in lowercase hexadecimal")),
+    security(
+        ("session_header" = []),
+        ("session_cookie" = [])
+    ),
+    request_body(content = FileForm, content_type = "multipart/form-data"),
+    responses(
+        (status = OK, description = "The RAW file was saved, or the photo already had one with the same name (`changed` is false)", body = SuccessfulResponse<AddRelatedPhotoResponse>),
+        (status = NOT_FOUND, description = "There is no photo with the original image", body = ClientError),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "The file is not a RAW file Iris knows", body = ClientError),
+        (status = BAD_REQUEST, description = "The parameter/body was invalid", body = ClientError),
+    )
+)]
+pub async fn append_raw_file_by_hash(
+    State(ctx): State<Arc<Context>>,
+    ValidUserSession(session): ValidUserSession,
+    Path((original_sha256,)): Path<(String,)>,
+    parts: Parts,
+    multipart: Multipart,
+) -> Result<impl IntoResponse, ApiError> {
+    receive_and_append(&session, ctx, parts, multipart, Some(original_sha256)).await
+}
+
+async fn receive_and_append(
+    session: &ValidSession,
+    ctx: Arc<Context>,
+    parts: Parts,
+    mut multipart: Multipart,
+    original_sha256: Option<String>,
+) -> Result<Response, ApiError> {
     let Some(length) = parts
         .headers
         .get(http::header::CONTENT_LENGTH)
@@ -87,11 +130,12 @@ pub async fn append_file(
     }
 
     let result = ingest::usecase::append_file::append_file(
-        &session,
+        session,
         ctx.clone(),
         AppendFileUsecaseParam {
             file: payload,
             file_name,
+            original_sha256,
         },
     )
     .await;

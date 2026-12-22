@@ -13,7 +13,7 @@ use crate::{
 pub use crate::services::hash::retrieve_file_hash as get_hash;
 
 pub struct ProcessedImage {
-    pub shot_time: DateTime<FixedOffset>,
+    pub shot_time: Option<DateTime<FixedOffset>>,
     pub image_property: Properties,
     pub averaged_color: Rgb<u8>,
     pub original_meta: ImageMeta,
@@ -21,16 +21,18 @@ pub struct ProcessedImage {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProcessImageError {
-    #[error("Invalid format: {0}")]
-    InvalidFormat(&'static str),
+    #[error("The file could not be decoded as an image: {0:#}")]
+    Undecodable(anyhow::Error),
     #[error(transparent)]
     Anyhow(#[from] anyhow::Error),
 }
 
 pub async fn process_image(original_bytes: Bytes) -> Result<ProcessedImage, ProcessImageError> {
-    let exif_payloads = exif::read_exif(&original_bytes).await?;
+    let decoded = decode::decode_image(original_bytes.clone())
+        .await
+        .map_err(ProcessImageError::Undecodable)?;
 
-    let decoded = decode::decode_image(original_bytes.clone()).await?;
+    let exif_payloads = exif::read_exif(&original_bytes);
 
     let original_meta = decode::get_original_image_meta(&decoded.image, &decoded.format)?;
     let averaged_color = color::average_color(&decoded.image);

@@ -33,7 +33,7 @@ pub struct NewPhotoParam {
     pub original: ImageMeta,
     pub original_sha256: String,
     pub properties: Properties,
-    pub shot_time: DateTime<FixedOffset>,
+    pub shot_time: Option<DateTime<FixedOffset>>,
     pub representative_rgb: [u8; 3],
     pub file_name_hint: String,
 }

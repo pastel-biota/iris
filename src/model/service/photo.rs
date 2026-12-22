@@ -90,7 +90,7 @@ mod tests {
         let mut changed = original.clone();
 
         changed.tags.push("foo/bar".parse().unwrap());
-        changed.properties.machine = "New machine".to_string();
+        changed.properties.machine = Some("New machine".to_string());
         changed.properties.gps_lat_lng = None;
         changed.properties.lens = None;
         changed.properties.f_number = None;
@@ -99,7 +99,7 @@ mod tests {
         changed.properties.iso = None;
         changed.properties.focal = None;
         changed.properties.orientation = None;
-        changed.shot_time = chrono::DateTime::default();
+        changed.shot_time = Some(chrono::DateTime::default());
         changed.representative_rgb = [255, 255, 255];
 
         std::assert_matches!(try_apply_update(&original, changed), Ok(_));

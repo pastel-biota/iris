@@ -122,12 +122,12 @@ impl PropertyProcessor for HideParameter {
     type Config = HideParameterConfig;
 
     fn process(&self, mut properties: Properties) -> Result<Properties, anyhow::Error> {
-        if self
-            .0
-            .hiding_machine
-            .iter()
-            .any(|hiding_machine| properties.machine.contains(hiding_machine))
-        {
+        if properties.machine.as_ref().is_some_and(|machine| {
+            self.0
+                .hiding_machine
+                .iter()
+                .any(|hiding_machine| machine.contains(hiding_machine))
+        }) {
             properties.gps_lat_lng = None;
             properties.lens = None;
             properties.f_number = None;

@@ -27,7 +27,8 @@ pub struct PhotoScheme {
 
     tags: Vec<TagIdentifier>,
 
-    shot_datetime: String,
+    /// `null` when the original image doesn't tell when it was shot.
+    shot_datetime: Option<String>,
 
     #[schema(example = "#123456")]
     representative_color: String,
@@ -52,7 +53,7 @@ impl From<PhotoMeta> for PhotoScheme {
                 .collect(),
             tags: value.tags,
             properties: value.properties.into(),
-            shot_datetime: value.shot_time.to_rfc3339(),
+            shot_datetime: value.shot_time.map(|time| time.to_rfc3339()),
             representative_color: {
                 let [r, g, b] = value.representative_rgb;
                 format!("#{:02x}{:02x}{:02x}", r, g, b)
@@ -76,7 +77,9 @@ impl From<PhotoScheme> for PhotoMeta {
 
         PhotoMeta {
             origin,
-            shot_time: chrono::DateTime::parse_from_rfc3339(&value.shot_datetime).unwrap(),
+            shot_time: value
+                .shot_datetime
+                .map(|time| chrono::DateTime::parse_from_rfc3339(&time).unwrap()),
             images: value
                 .images
                 .into_iter()
@@ -139,8 +142,9 @@ impl From<ImageMetaScheme> for ImageMeta {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct PropertiesSchema {
+    /// `null` when the original image doesn't tell the camera.
     #[schema(example = "X-T4")]
-    pub machine: String,
+    pub machine: Option<String>,
 
     #[schema(example = "SIGMA")]
     pub lens: Option<String>,

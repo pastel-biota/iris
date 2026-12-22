@@ -6,6 +6,7 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
+use chrono::Utc;
 use http::request::Parts;
 
 use crate::{
@@ -26,6 +27,7 @@ use crate::{
     },
     model::Identifier,
     repository::registry::NewPhotoParam,
+    services::extract::exif::FALLBACK_OFFSET,
 };
 
 #[derive(Clone, Debug, serde::Serialize, utoipa::ToSchema)]
@@ -42,6 +44,8 @@ pub const MAX_BODY: usize = 100 * 1024 * 1024;
 /// that the image has been generated. However representative_rgb is available, and the client can
 /// use this value to show the placeholder for the uploaded photo, until the image is being
 /// processed.
+///
+/// Information the image doesn't have (e.g. no EXIF) is registered as `null`.
 ///
 /// You need to be logged in to use this endpoint.
 #[utoipa::path(
@@ -115,7 +119,7 @@ pub async fn new_photo(
 
     let processed = match process_image(bytes.clone()).await {
         Ok(processed) => processed,
-        Err(err @ ProcessImageError::InvalidFormat(_)) => {
+        Err(err @ ProcessImageError::Undecodable(_)) => {
             return Err(err).map_err(ApiError::passthrough(ApiError::BadRequest));
         }
         Err(err @ ProcessImageError::Anyhow(_)) => {
@@ -125,7 +129,12 @@ pub async fn new_photo(
     let properties = process_properties(&ctx.service.property, processed.image_property)
         .map_err(ApiError::internal_during("processing the image properties"))?;
 
-    let photo_id = Identifier::new(&processed.shot_time, &ulid::Ulid::new().to_string());
+    // The year and month in the ID also decide the directory. Use today's when the image doesn't
+    // tell when it was shot.
+    let id_date = processed
+        .shot_time
+        .unwrap_or_else(|| Utc::now().with_timezone(&FALLBACK_OFFSET));
+    let photo_id = Identifier::new(&id_date, &ulid::Ulid::new().to_string());
 
     let new_photo = NewPhotoParam {
         id: photo_id.clone(),
@@ -137,26 +146,35 @@ pub async fn new_photo(
         properties,
     };
 
-    let new_photo = {
-        let mut registry = ctx.registry.write().await;
-        let new_photo = registry
-            .new_photo(new_photo)
-            .await
-            .map_err(ApiError::internal_during("registering the photo"))?;
-        registry
-            .upload_original_image(&photo_id, &file_name, bytes.as_ref())
-            .await
-            .map_err(ApiError::internal_during("uploading the original image"))?;
+    // The handler is dropped when the client disconnects. Stopping halfway would leave a photo
+    // without its original image, which can't be uploaded again either (the hash conflicts), so
+    // see the registration through on its own task.
+    let ctx = ctx.clone();
+    let image = bytes.clone();
+    let new_photo = tokio::spawn(async move {
+        let new_photo = {
+            let mut registry = ctx.registry.write().await;
+            let new_photo = registry
+                .new_photo(new_photo)
+                .await
+                .map_err(ApiError::internal_during("registering the photo"))?;
+            registry
+                .upload_original_image(&photo_id, &file_name, image.as_ref())
+                .await
+                .map_err(ApiError::internal_during("uploading the original image"))?;
 
-        new_photo
-    };
+            new_photo
+        };
 
-    ctx.event_tx
-        .send(Event::PhotoRegistered {
-            photo_id: photo_id.clone(),
-        })
-        .await
-        .map_err(ApiError::internal_during("queueing the registration event"))?;
+        ctx.event_tx
+            .send(Event::PhotoRegistered { photo_id })
+            .await
+            .map_err(ApiError::internal_during("queueing the registration event"))?;
+
+        Ok::<_, ApiError>(new_photo)
+    })
+    .await
+    .map_err(ApiError::internal_during("registering the photo"))??;
 
     let response = NewPhotoResponse {
         photo: new_photo.into(),
