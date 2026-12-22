@@ -11,7 +11,7 @@ This directory holds the definitions Iris reads besides the photos themselves.
 
 ## `tags.json`
 
-The tag definitions. See "Tags" in [README.en.md](../../README.en.md) for the format.
+The tag definitions. See "Tags" in [README.md](../../README.md) for the format.
 
 - The change shows up in `GET /tags` within a few seconds of saving (Iris waits about 3 seconds for edits to settle).
 - Save over the existing file. Replacing it by renaming another file into place (for example with `mv`, or an editor that saves that way) may not be picked up; Iris then logs an `Unknown event` warning. If that happens, restart Iris to load the file.

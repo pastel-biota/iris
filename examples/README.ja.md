@@ -1,6 +1,6 @@
 # Iris を Docker Compose で動かす
 
-[English](README.en.md) | 日本語
+[English](README.md) | 日本語
 
 Iris と管理コンソールの [Iris Gardener](https://github.com/pastel-biota/iris-gardener) を一緒に起動するための構成例です。
 
