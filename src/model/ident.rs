@@ -5,7 +5,7 @@ use std::{
     str::FromStr,
 };
 
-use chrono::{DateTime, Datelike, FixedOffset};
+use chrono::{DateTime, Datelike, FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::openapi::{RefOr, Schema};
 
@@ -25,6 +25,13 @@ impl Identifier {
             month: shot_date.month(),
             ulid: ulid.to_string(),
         }
+    }
+
+    /// When this identifier was issued (i.e. when the photo was registered), as recorded in the
+    /// ULID. `None` if the ULID part is not a valid ULID.
+    pub fn issued_at(&self) -> Option<DateTime<Utc>> {
+        let ulid = ulid::Ulid::from_string(&self.ulid).ok()?;
+        DateTime::from_timestamp_millis(ulid.timestamp_ms().try_into().ok()?)
     }
 }
 

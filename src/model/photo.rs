@@ -18,7 +18,8 @@ pub struct PhotoMeta {
     pub tags: Vec<TagIdentifier>,
     pub original_sha256: String,
     pub properties: Properties,
-    pub shot_time: DateTime<FixedOffset>,
+    /// `None` when the original image doesn't tell when it was shot (e.g. no EXIF).
+    pub shot_time: Option<DateTime<FixedOffset>>,
     pub representative_rgb: [u8; 3],
 
     // FIXME: Sqlite index saves this type directly
@@ -116,6 +117,15 @@ impl PhotoMeta {
         self.origin.id()
     }
 
+    /// The UNIX time to order the photos by: when it was shot, or when it was registered if the
+    /// shot time is unknown.
+    pub fn sort_time_unix(&self) -> i64 {
+        self.shot_time
+            .map(|time| time.timestamp())
+            .or_else(|| self.id().issued_at().map(|time| time.timestamp()))
+            .unwrap_or_default()
+    }
+
     pub fn controlled_field(pointer: &Pointer) -> Option<&'static ControlledField> {
         CONTROLLED_FIELDS
             .iter()
@@ -131,10 +141,10 @@ pub struct ImageMeta {
     pub mime: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Properties {
     pub gps_lat_lng: Option<(f64, f64)>,
-    pub machine: String,
+    pub machine: Option<String>,
     pub lens: Option<String>,
     pub f_number: Option<f64>,
     pub shutter_speed: Option<NormalizedRational>,
@@ -177,4 +187,45 @@ pub enum Rotation {
     UpsideDown,
     CounterClockwise,
     Clockwise,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn photo_meta() -> PhotoMeta {
+        serde_json::from_str(include_str!("./service/test-photo-meta.json")).unwrap()
+    }
+
+    #[test]
+    fn photos_are_ordered_by_the_shot_time() {
+        let photo = photo_meta();
+
+        assert_eq!(photo.sort_time_unix(), photo.shot_time.unwrap().timestamp());
+    }
+
+    #[test]
+    fn photos_without_the_shot_time_are_ordered_by_the_registered_time() {
+        let mut photo = photo_meta();
+        photo.shot_time = None;
+
+        // 01M1614WZK85XX9W0X24HCP5BR
+        let ulid = ulid::Ulid::from_string("01M1614WZK85XX9W0X24HCP5BR").unwrap();
+        assert_eq!(photo.sort_time_unix(), (ulid.timestamp_ms() / 1000) as i64);
+    }
+
+    #[test]
+    fn unknown_shot_time_and_machine_round_trip_as_null() {
+        let mut photo = photo_meta();
+        photo.shot_time = None;
+        photo.properties.machine = None;
+
+        let json = serde_json::to_value(&photo).unwrap();
+        assert!(json["shot_time"].is_null());
+        assert!(json["properties"]["machine"].is_null());
+
+        let photo: PhotoMeta = serde_json::from_value(json).unwrap();
+        assert!(photo.shot_time.is_none());
+        assert!(photo.properties.machine.is_none());
+    }
 }

@@ -45,7 +45,7 @@ impl SqlitePhotoIndex {
                         .origin
                         .federator()
                         .map(|entity_name| entity_name.to_string())),
-                    photos::shot_time_unix.eq(photo.shot_time.timestamp()),
+                    photos::shot_time_unix.eq(photo.sort_time_unix()),
                     photos::cached_meta_json.eq(serde_json::to_string(&photo).unwrap()),
                 ))
                 .execute(&mut conn)
@@ -73,13 +73,13 @@ impl SqlitePhotoIndex {
                             .origin
                             .federator()
                             .map(|entity_name| entity_name.to_string())),
-                        photos::shot_time_unix.eq(photo.shot_time.timestamp()),
+                        photos::shot_time_unix.eq(photo.sort_time_unix()),
                         photos::cached_meta_json.eq(serde_json::to_string(&photo).unwrap()),
                     ))
                     .on_conflict(photos::id)
                     .do_update()
                     .set((
-                        photos::shot_time_unix.eq(photo.shot_time.timestamp()),
+                        photos::shot_time_unix.eq(photo.sort_time_unix()),
                         photos::cached_meta_json.eq(serde_json::to_string(&photo).unwrap()),
                     ))
                     .execute(tx)

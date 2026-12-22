@@ -29,7 +29,7 @@ pub mod v1 {
             pub tags: Vec<TagIdentifier>,
             pub original_sha256: String,
             pub properties: PropertiesScheme,
-            pub shot_time: DateTime<FixedOffset>,
+            pub shot_time: Option<DateTime<FixedOffset>>,
             pub representative_rgb: [u8; 3],
             #[serde(default)]
             pub file_name_hint: Option<String>,
@@ -52,7 +52,7 @@ pub mod v1 {
         #[derive(Clone, Debug, Serialize, Deserialize)]
         pub struct PropertiesScheme (= model::Properties) {
             pub gps_lat_lng: Option<(f64, f64)>,
-            pub machine: String,
+            pub machine: Option<String>,
             pub lens: Option<String>,
             pub f_number: Option<f64>,
             pub shutter_speed: Option<NormalizedRational>,

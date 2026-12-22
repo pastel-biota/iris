@@ -2,33 +2,32 @@ use std::io::Cursor;
 
 use anyhow::{Context, bail};
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, NaiveDateTime};
 use exif::{Exif, In, Tag, Value};
 
-use crate::{
-    ingest::technicals::image::process::ProcessImageError,
-    model::{Orientation, Properties, Rational, Rotation},
-};
+use crate::model::{Orientation, Properties, Rational, Rotation};
 
+/// Used when the camera didn't write the timezone (common when the timezone setting isn't
+/// configured in-camera).
+pub const FALLBACK_OFFSET: FixedOffset = FixedOffset::east_opt(9 * 60 * 60).unwrap();
+
+/// Anything the image doesn't have, or has in a broken form, is `None`.
+#[derive(Default)]
 pub struct ExifPayload {
     pub props: Properties,
-    pub shot_time: DateTime<FixedOffset>,
+    pub shot_time: Option<DateTime<FixedOffset>>,
 }
 
-pub async fn read_exif(bytes: &[u8]) -> Result<ExifPayload, ProcessImageError> {
-    let mut bytes = Cursor::new(bytes);
-    let exifreader = exif::Reader::new();
-    let exif = match exifreader.read_from_container(&mut bytes) {
-        Ok(exif) => exif,
-        Err(exif::Error::InvalidFormat(format)) => {
-            return Err(ProcessImageError::InvalidFormat(format));
-        }
+/// Reads the EXIF from the image. An image without (readable) EXIF is not an error: every field is
+/// `None` then.
+pub fn read_exif(bytes: &[u8]) -> ExifPayload {
+    match exif::Reader::new().read_from_container(&mut Cursor::new(bytes)) {
+        Ok(exif) => exif_to_image_property(&ExifData(exif)),
         Err(err) => {
-            return Err(anyhow::anyhow!(err).into());
+            tracing::info!("Registering the image without EXIF: {err}");
+            ExifPayload::default()
         }
-    };
-
-    Ok(exif_to_image_property(&ExifData(exif))?)
+    }
 }
 
 struct ExifData(Exif);
@@ -88,72 +87,71 @@ impl ExifData {
     }
 }
 
-fn exif_to_image_property(exif: &ExifData) -> anyhow::Result<ExifPayload> {
-    let gps_lat = gps_degree(exif, Tag::GPSLatitude, Tag::GPSLatitudeRef, ("S", "N"))?;
-    let gps_long = gps_degree(exif, Tag::GPSLongitude, Tag::GPSLongitudeRef, ("W", "E"))?;
-    let gps_lat_lng = gps_lat.zip(gps_long);
+fn exif_to_image_property(exif: &ExifData) -> ExifPayload {
+    let gps_lat = readable(gps_degree(
+        exif,
+        Tag::GPSLatitude,
+        Tag::GPSLatitudeRef,
+        ("S", "N"),
+    ));
+    let gps_long = readable(gps_degree(
+        exif,
+        Tag::GPSLongitude,
+        Tag::GPSLongitudeRef,
+        ("W", "E"),
+    ));
 
-    let f_number = exif
-        .get_rational(Tag::FNumber)?
-        .context("FNumber is not available")?
-        .to_f64();
-    let shutter_speed = exif
-        .get_rational(Tag::ExposureTime)?
-        .context("ShutterSpeed is not available")?
-        .normalize_to_one();
-    let shutter_speed_controlled = exif
-        .get_indexed(Tag::ExposureMode)
-        .context("ExposureMode is not available")?
-        .eq(&1);
-    let iso = exif
-        .get_indexed(Tag::PhotographicSensitivity)
-        .context("ISO value is not available")?
-        .into();
-    let focal = exif
-        .get_rational(Tag::FocalLength)?
-        .context("Focus value is not available")?
-        .to_f64();
+    // 0/0 is a way to write "unknown", which results in NaN or infinity.
+    let number = |tag| {
+        readable(exif.get_rational(tag))
+            .map(|value| value.to_f64())
+            .filter(|value| value.is_finite())
+    };
 
-    Ok(ExifPayload {
-        shot_time: time_value(exif, Tag::DateTime, Tag::OffsetTime)?,
+    ExifPayload {
+        shot_time: time_value(exif, Tag::DateTime, Tag::OffsetTime)
+            .or_else(|| time_value(exif, Tag::DateTimeOriginal, Tag::OffsetTimeOriginal)),
         props: Properties {
-            machine: machinery(exif, Tag::Make, Tag::Model)?,
-            lens: Some(machinery(exif, Tag::LensMake, Tag::LensModel)?),
-            orientation: Some(get_orientation(exif)?),
-            gps_lat_lng,
-            f_number: Some(f_number),
-            shutter_speed: Some(shutter_speed),
-            shutter_speed_controlled: Some(shutter_speed_controlled),
-            iso: Some(iso),
-            focal: Some(focal),
+            machine: machinery(exif, Tag::Make, Tag::Model),
+            lens: machinery(exif, Tag::LensMake, Tag::LensModel),
+            orientation: get_orientation(exif),
+            gps_lat_lng: gps_lat.zip(gps_long),
+            f_number: number(Tag::FNumber),
+            shutter_speed: readable(exif.get_rational(Tag::ExposureTime))
+                .map(|value| value.normalize_to_one())
+                .filter(|value| value.0.is_finite()),
+            shutter_speed_controlled: exif.get_indexed(Tag::ExposureMode).map(|mode| mode == 1),
+            iso: exif
+                .get_indexed(Tag::PhotographicSensitivity)
+                .map(Into::into),
+            focal: number(Tag::FocalLength),
         },
+    }
+}
+
+/// Treats a malformed value as if it was not there, leaving a log.
+fn readable<T>(value: anyhow::Result<Option<T>>) -> Option<T> {
+    value.unwrap_or_else(|err| {
+        tracing::warn!("Ignoring a malformed EXIF value: {err:#}");
+        None
     })
 }
 
-/// Falls back to when the camera didn't write `OffsetTime` (common when
-/// the timezone setting isn't configured in-camera).
-const FALLBACK_OFFSET: &str = "+09:00";
-
-fn time_value(
-    exif: &ExifData,
-    date_time: Tag,
-    offset_time: Tag,
-) -> anyhow::Result<chrono::DateTime<FixedOffset>> {
+fn time_value(exif: &ExifData, date_time: Tag, offset_time: Tag) -> Option<DateTime<FixedOffset>> {
     // YYYY:MM:DD hh:mm:ss
-    let timestamp = exif
-        .get_ascii(date_time)
-        .context("DateTime is not available")?;
-    let timezone = exif.get_ascii(offset_time).unwrap_or(FALLBACK_OFFSET);
+    let timestamp = exif.get_ascii(date_time)?;
+    // Unset clocks are written as blanks or zeros, which don't parse either.
+    let time = NaiveDateTime::parse_from_str(timestamp.trim(), "%Y:%m:%d %H:%M:%S").ok()?;
+    let offset = exif
+        .get_ascii(offset_time)
+        .and_then(|offset| offset.trim().parse::<FixedOffset>().ok())
+        .unwrap_or(FALLBACK_OFFSET);
 
-    chrono::DateTime::parse_from_str(&format!("{timestamp} {timezone}"), "%Y:%m:%d %H:%M:%S %:z")
-        .context("DateTime was malformed")
+    time.and_local_timezone(offset).single()
 }
 
-fn get_orientation(exif: &ExifData) -> anyhow::Result<Orientation> {
-    let orientation = exif
-        .get_indexed(Tag::Orientation)
-        .context("Orientation is not available")?;
-    Ok(match orientation {
+fn get_orientation(exif: &ExifData) -> Option<Orientation> {
+    Some(match exif.get_indexed(Tag::Orientation)? {
         1 => Orientation {
             rotation: Rotation::Upright,
             flip: false,
@@ -186,26 +184,23 @@ fn get_orientation(exif: &ExifData) -> anyhow::Result<Orientation> {
             rotation: Rotation::CounterClockwise,
             flip: false,
         },
-        _ => bail!("Orientation value was not in expected range"),
+        _ => return None,
     })
 }
 
-fn machinery(exif: &ExifData, vendor: Tag, model: Tag) -> anyhow::Result<String> {
-    let vendor = exif
-        .get_ascii(vendor)
-        .map(|vendor| vendor.trim().to_string());
+fn machinery(exif: &ExifData, vendor: Tag, model: Tag) -> Option<String> {
+    let vendor = exif.get_ascii(vendor).map(str::trim);
     let model = exif
         .get_ascii(model)
-        .context("Camera's model is not available")?
-        .trim()
-        .to_string();
+        .map(str::trim)
+        .filter(|model| !model.is_empty())?;
 
     if let Some(vendor) = vendor
-        && !model.contains(&vendor)
+        && !model.contains(vendor)
     {
-        Ok(format!("{vendor} {model}"))
+        Some(format!("{vendor} {model}"))
     } else {
-        Ok(model)
+        Some(model.to_string())
     }
 }
 
@@ -244,4 +239,108 @@ fn gps_degree(
     let long_abs = deg.to_f64() + min.to_f64() / 60.0 + sec.to_f64() / 3600.0;
 
     Ok(Some(long_abs * sign))
+}
+
+#[cfg(test)]
+mod tests {
+    use exif::{Field, experimental::Writer};
+
+    use super::*;
+
+    fn ascii(tag: Tag, value: &str) -> Field {
+        Field {
+            tag,
+            ifd_num: In::PRIMARY,
+            value: Value::Ascii(vec![value.as_bytes().to_vec()]),
+        }
+    }
+
+    fn rational(tag: Tag, num: u32, denom: u32) -> Field {
+        Field {
+            tag,
+            ifd_num: In::PRIMARY,
+            value: Value::Rational(vec![exif::Rational { num, denom }]),
+        }
+    }
+
+    /// The fields as a TIFF, which is what EXIF is.
+    fn image_with(fields: &[Field]) -> Vec<u8> {
+        let mut writer = Writer::new();
+        fields.iter().for_each(|field| writer.push_field(field));
+
+        let mut bytes = Cursor::new(Vec::new());
+        writer.write(&mut bytes, false).unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn image_without_exif_has_no_information() {
+        let mut png = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(1, 1)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+
+        let ExifPayload { props, shot_time } = read_exif(png.get_ref());
+
+        assert!(shot_time.is_none());
+        assert!(props.machine.is_none());
+        assert!(props.lens.is_none());
+        assert!(props.f_number.is_none());
+        assert!(props.orientation.is_none());
+    }
+
+    #[test]
+    fn missing_fields_do_not_affect_the_others() {
+        let ExifPayload { props, shot_time } = read_exif(&image_with(&[
+            ascii(Tag::Model, "X-T4"),
+            rational(Tag::FocalLength, 35, 1),
+        ]));
+
+        assert_eq!(props.machine.as_deref(), Some("X-T4"));
+        assert_eq!(props.focal, Some(35.0));
+        assert!(props.f_number.is_none());
+        assert!(props.shutter_speed.is_none());
+        assert!(shot_time.is_none());
+    }
+
+    #[test]
+    fn malformed_values_are_treated_as_missing() {
+        let ExifPayload { props, shot_time } = read_exif(&image_with(&[
+            ascii(Tag::Model, "X-T4"),
+            ascii(Tag::DateTime, "0000:00:00 00:00:00"),
+            rational(Tag::FNumber, 0, 0),
+            rational(Tag::ExposureTime, 0, 0),
+        ]));
+
+        assert_eq!(props.machine.as_deref(), Some("X-T4"));
+        assert!(shot_time.is_none());
+        assert!(props.f_number.is_none());
+        assert!(props.shutter_speed.is_none());
+    }
+
+    #[test]
+    fn shot_time_uses_the_written_offset() {
+        let payload = read_exif(&image_with(&[
+            ascii(Tag::DateTime, "2026:12:22 12:00:00"),
+            ascii(Tag::OffsetTime, "+01:00"),
+        ]));
+
+        assert_eq!(
+            payload.shot_time.unwrap().to_rfc3339(),
+            "2026-12-22T12:00:00+01:00"
+        );
+    }
+
+    #[test]
+    fn shot_time_falls_back_to_the_original_time_and_the_default_offset() {
+        let payload = read_exif(&image_with(&[ascii(
+            Tag::DateTimeOriginal,
+            "2026:12:22 12:00:00",
+        )]));
+
+        assert_eq!(
+            payload.shot_time.unwrap().to_rfc3339(),
+            "2026-12-22T12:00:00+09:00"
+        );
+    }
 }

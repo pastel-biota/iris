@@ -38,7 +38,7 @@ struct GetPhotosListCursorPayload {
 impl GetPhotosListCursor {
     fn from_photo(photo: &PhotoMeta) -> Self {
         Self {
-            shot_time_unix: photo.shot_time.timestamp(),
+            shot_time_unix: photo.sort_time_unix(),
             id: photo.id().clone(),
         }
     }
